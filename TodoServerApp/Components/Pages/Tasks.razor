@@ -1,0 +1,303 @@
+﻿@page "/"
+@rendermode InteractiveServer
+@inject IDataService data
+@attribute [Authorize]
+
+<PageTitle>Учебный журнал</PageTitle>
+
+<div class="rounded-4 p-4" style="background-color: #ffffff; border: 1px solid #eadcc5; box-shadow: 0 10px 30px rgba(45, 58, 71, 0.08); color: #2D3A47;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 pb-3" style="border-bottom: 2px solid #FFF7E6;">
+        <div>
+            <h2 class="fw-bold m-0" style="color: #2D3A47; letter-spacing: -0.5px;">Учебный журнал</h2>
+            <small style="color: #6b7b8c;">Ведомость успеваемости студентов по курсам</small>
+        </div>
+
+        <!-- Плашки статистики в цветах палитры -->
+        <div class="d-flex flex-wrap gap-2">
+            <span class="px-3 py-2 rounded-pill fw-semibold" style="background-color: #F7C8D3; color: #2D3A47; font-size: 0.88rem;">
+                Групп: @groups.Count()
+            </span>
+            <span class="px-3 py-2 rounded-pill fw-semibold" style="background-color: #A9B7C6; color: #2D3A47; font-size: 0.88rem;">
+                Студентов: @students.Count()
+            </span>
+            <span class="px-3 py-2 rounded-pill fw-semibold" style="background-color: #A8B58A; color: #ffffff; font-size: 0.88rem;">
+                Работ в курсе: @WorkColumns.Count
+            </span>
+        </div>
+    </div>
+
+    <!-- Блок фильтров -->
+    <div class="row g-3 p-3 rounded-4 mb-4" style="background-color: #FFF7E6; border: 1px solid #f0e2c8;">
+        <div class="col-md-6">
+            <label class="form-label fw-semibold" style="color: #2D3A47; font-size: 0.88rem;">Фильтр по группе</label>
+            <select class="form-select border-0 shadow-sm rounded-3 py-2" style="background-color: #ffffff; color: #2D3A47; font-weight: 500;" @bind="selectedGroupId">
+                @foreach (var g in groups)
+                {
+                    <option value="@g.Id">@g.Name</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label fw-semibold" style="color: #2D3A47; font-size: 0.88rem;">Фильтр по курсу</label>
+            <select class="form-select border-0 shadow-sm rounded-3 py-2" style="background-color: #ffffff; color: #2D3A47; font-weight: 500;" @bind="selectedCourseId">
+                @foreach (var c in courses)
+                {
+                    <option value="@c.Id">@c.Title</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(scoreWarning))
+    {
+        <div class="p-3 rounded-3 mb-3 fw-medium" style="background-color: #F7C8D3; color: #5e2129; border: 1px solid #B46A72;">
+            ⚠️ @scoreWarning
+        </div>
+    }
+
+    <!-- Таблица-ведомость -->
+    <div class="table-responsive rounded-4 mb-4" style="border: 1px solid #dfe6ed;">
+        <table class="table align-middle mb-0" style="color: #2D3A47;">
+            <thead>
+                <tr style="background-color: #2D3A47; color: #FFF7E6;">
+                    <th class="py-3 ps-3" style="width: 45px; font-weight: 600;">№</th>
+                    <th class="py-3" style="min-width: 195px; font-weight: 600;">Студент</th>
+                    @foreach (var workName in WorkColumns)
+                    {
+                        DateTime workDate = GetWorkDate(workName);
+                        <th class="py-2" style="min-width: 140px; background-color: #384756;">
+                            <div class="d-flex align-items-center justify-content-between gap-1 mb-1">
+                                <input class="form-control form-control-sm fw-semibold border-0 px-1"
+                                       style="background-color: transparent; color: #FFF7E6;"
+                                       value="@workName"
+                                       @onchange="e => RenameWorkColumn(workName, e.Value?.ToString())" />
+                                <button class="btn btn-sm p-0 px-1" style="color: #F7C8D3;" title="Удалить работу"
+                                        @onclick="() => DeleteWorkColumn(workName)">×</button>
+                            </div>
+                            <input type="date"
+                                   class="form-control form-control-sm border-0 px-2 py-0 rounded-2"
+                                   style="font-size: 0.76rem; background-color: rgba(255, 247, 230, 0.15); color: #FFF7E6;"
+                                   value="@workDate.ToString("yyyy-MM-dd")"
+                                   @onchange="e => ChangeWorkDate(workName, e.Value?.ToString())" />
+                        </th>
+                    }
+                    <th class="text-center py-3" style="width: 95px; font-weight: 600;">Итого</th>
+                </tr>
+            </thead>
+            <tbody>
+                @{ int index = 1; }
+                @foreach (var student in CurrentGroupStudents)
+                {
+                    int total = GetStudentTotal(student.Id);
+                    string badgeBg = total >= 85 ? "#A8B58A" : total >= 60 ? "#A9B7C6" : "#F7C8D3";
+                    string badgeColor = total >= 85 ? "#ffffff" : "#2D3A47";
+
+                    <tr style="border-bottom: 1px solid #f0ece1;">
+                        <td class="ps-3" style="color: #8a99a8;">@(index++)</td>
+                        <td class="fw-semibold" style="color: #2D3A47;">@student.FullName</td>
+                        @foreach (var workName in WorkColumns)
+                        {
+                            int val = GetScore(student.Id, workName);
+                            <td>
+                                <input type="text"
+                                       inputmode="numeric"
+                                       class="form-control form-control-sm text-center fw-bold rounded-3"
+                                       style="width: 66px; background-color: #FFF7E6; border: 1px solid #d5e0ea; color: #2D3A47;"
+                                       value="@val"
+                                       @onchange="e => OnScoreChanged(student, workName, e.Value?.ToString())" />
+                            </td>
+                        }
+                        <td class="text-center">
+                            <span class="badge rounded-pill px-3 py-2 fw-bold" style="background-color: @badgeBg; color: @badgeColor; font-size: 0.88rem;">
+                                @total
+                            </span>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Добавить работу в семестр -->
+    <div class="p-3 rounded-4" style="background-color: #FFF7E6; border: 1px solid #f0e2c8;">
+        <label class="form-label fw-semibold mb-2" style="color: #2D3A47; font-size: 0.9rem;">Добавить работу в семестр</label>
+        <div class="d-flex gap-2">
+            <input class="form-control border-0 shadow-sm rounded-3" style="background-color: #ffffff; color: #2D3A47;" placeholder="Например: Лаб. 5" @bind="newWorkName" />
+            <button class="btn rounded-pill px-4 text-nowrap fw-semibold shadow-sm"
+                    style="background-color: #B46A72; color: #ffffff; border: none;"
+                    @onclick="AddWorkColumn">
+                + Добавить работу
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    IEnumerable<Group> groups = new List<Group>();
+    IEnumerable<Student> students = new List<Student>();
+    IEnumerable<Course> courses = new List<Course>();
+    IEnumerable<Grade> allGrades = new List<Grade>();
+
+    int selectedGroupId = 0;
+    int selectedCourseId = 0;
+    string newWorkName = "";
+    string scoreWarning = "";
+
+    Dictionary<int, List<string>> orderedWorksByCourse = new();
+    Dictionary<string, DateTime> newWorkDates = new();
+
+    IEnumerable<Student> CurrentGroupStudents => students
+        .Where(s => s.GroupId == selectedGroupId)
+        .OrderBy(s => s.FullName);
+
+    List<string> WorkColumns
+    {
+        get
+        {
+            if (!orderedWorksByCourse.ContainsKey(selectedCourseId))
+            {
+                var fromDb = allGrades
+                    .Where(g => g.CourseId == selectedCourseId && !string.IsNullOrWhiteSpace(g.Comment))
+                    .OrderBy(g => g.Id)
+                    .Select(g => g.Comment!.Trim())
+                    .Distinct()
+                    .ToList();
+
+                if (!fromDb.Any())
+                    fromDb.Add("Лаб. 1");
+
+                orderedWorksByCourse[selectedCourseId] = fromDb;
+            }
+            return orderedWorksByCourse[selectedCourseId];
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        groups = await data.GetGroupsAsync();
+        students = await data.GetStudentsAsync();
+        courses = await data.GetCoursesAsync();
+        allGrades = await data.GetGradesAsync();
+
+        if (groups.Any()) selectedGroupId = groups.First().Id;
+        if (courses.Any()) selectedCourseId = courses.First().Id;
+    }
+
+    DateTime GetWorkDate(string workName)
+    {
+        string key = $"{selectedCourseId}_{workName}";
+        if (newWorkDates.TryGetValue(key, out var customDate))
+            return customDate;
+
+        var existing = allGrades.FirstOrDefault(g =>
+            g.CourseId == selectedCourseId &&
+            (g.Comment ?? "").Trim() == workName);
+
+        return existing?.Date ?? DateTime.Today;
+    }
+
+    async Task ChangeWorkDate(string workName, string? rawDate)
+    {
+        if (!DateTime.TryParse(rawDate, out var parsedDate)) return;
+
+        string key = $"{selectedCourseId}_{workName}";
+        newWorkDates[key] = parsedDate;
+
+        var toUpdate = allGrades
+            .Where(g => g.CourseId == selectedCourseId && (g.Comment ?? "").Trim() == workName)
+            .ToList();
+
+        foreach (var g in toUpdate)
+        {
+            g.Date = parsedDate;
+            await data.SaveGradeAsync(g);
+        }
+        allGrades = await data.GetGradesAsync();
+    }
+    int GetScore(int studentId, string workName)
+    {
+        return allGrades
+        .Where(g => g.StudentId == studentId && g.CourseId == selectedCourseId && (g.Comment ?? "").Trim() == workName)
+        .Sum(g => g.Score);
+    }
+    int GetStudentTotal(int studentId)
+    {
+        return WorkColumns.Sum(workName => GetScore(studentId, workName));
+    }
+    async Task OnScoreChanged(Student student, string workName, string? rawVal)
+    {
+        scoreWarning = "";
+        string digits = new string((rawVal ?? "").Where(char.IsDigit).ToArray());
+        int newScore = int.TryParse(digits, out int parsed) ? parsed : 0;
+        int oldScore = GetScore(student.Id, workName);
+        int otherSum = GetStudentTotal(student.Id) - oldScore;
+        if (otherSum + newScore > 100)
+        {
+            scoreWarning = $"Нельзя поставить {newScore} б. студенту {student.FullName}: сумма за семестр не может превышать 100 баллов (уже набрано {otherSum}).";
+            StateHasChanged();
+            return;
+        }
+        DateTime currentWorkDate = GetWorkDate(workName);
+        var existing = allGrades.FirstOrDefault(g =>
+        g.StudentId == student.Id &&
+        g.CourseId == selectedCourseId &&
+        (g.Comment ?? "").Trim() == workName);
+        if (existing != null)
+        {
+            existing.Score = newScore;
+            existing.Date = currentWorkDate;
+            await data.SaveGradeAsync(existing);
+        }
+        else
+        {
+            await data.SaveGradeAsync(new Grade
+            {
+                StudentId = student.Id,
+                CourseId = selectedCourseId,
+                Score = newScore,
+                Comment = workName,
+                Date = currentWorkDate
+            });
+        }
+        allGrades = await data.GetGradesAsync();
+    }
+    void AddWorkColumn()
+    {
+        string title = string.IsNullOrWhiteSpace(newWorkName)
+        ? $"Лаб. {WorkColumns.Count + 1}"
+        : newWorkName.Trim();
+        if (!WorkColumns.Contains(title))
+        {
+            WorkColumns.Add(title);
+            newWorkDates[$"{selectedCourseId}_{title}"] = DateTime.Today;
+        }
+        newWorkName = "";
+    }
+    async Task RenameWorkColumn(string oldName, string? newName)
+    {
+        if (string.IsNullOrWhiteSpace(newName) || newName.Trim() == oldName) return;
+        string trimmed = newName.Trim();
+        int idx = WorkColumns.IndexOf(oldName);
+        if (idx >= 0) WorkColumns[idx] = trimmed;
+        var toUpdate = allGrades
+        .Where(g => g.CourseId == selectedCourseId && (g.Comment ?? "").Trim() == oldName)
+        .ToList();
+        foreach (var g in toUpdate)
+        {
+            g.Comment = trimmed;
+            await data.SaveGradeAsync(g);
+        }
+        allGrades = await data.GetGradesAsync();
+    }
+    async Task DeleteWorkColumn(string workName)
+    {
+        WorkColumns.Remove(workName);
+        var toDelete = allGrades
+        .Where(g => g.CourseId == selectedCourseId && (g.Comment ?? "").Trim() == workName)
+        .ToList();
+        foreach (var g in toDelete)
+            await data.DeleteGradeAsync(g.Id);
+        allGrades = await data.GetGradesAsync();
+    }
+}

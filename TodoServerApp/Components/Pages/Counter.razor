@@ -1,0 +1,263 @@
+﻿@page "/groups"
+@rendermode InteractiveServer
+@inject IDataService data
+@attribute [Authorize]
+
+<PageTitle>Группы и студенты</PageTitle>
+
+<div class="rounded-4 p-4" style="background-color: #ffffff; border: 1px solid #eadcc5; box-shadow: 0 10px 30px rgba(45, 58, 71, 0.08); color: #2D3A47;">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4 pb-3" style="border-bottom: 2px solid #FFF7E6;">
+        <div>
+            <h2 class="fw-bold m-0" style="color: #2D3A47; letter-spacing: -0.5px;">Студенты и курсы</h2>
+            <small style="color: #6b7b8c;">Управление группами, списком студентов и дисциплинами</small>
+        </div>
+
+        <div class="d-flex flex-wrap gap-2">
+            <span class="px-3 py-2 rounded-pill fw-semibold" style="background-color: #F7C8D3; color: #2D3A47; font-size: 0.88rem;">
+                Групп: @groups.Count()
+            </span>
+            <span class="px-3 py-2 rounded-pill fw-semibold" style="background-color: #A9B7C6; color: #2D3A47; font-size: 0.88rem;">
+                Студентов: @students.Count()
+            </span>
+        </div>
+    </div>
+
+    <div class="row g-3 p-3 rounded-4 mb-4" style="background-color: #FFF7E6; border: 1px solid #f0e2c8;">
+        <div class="col-md-6">
+            <label class="form-label fw-semibold" style="color: #2D3A47; font-size: 0.88rem;">Фильтр по группе</label>
+            <select class="form-select border-0 shadow-sm rounded-3 py-2" style="background-color: #ffffff; color: #2D3A47; font-weight: 500;" @bind="selectedGroupId">
+                @foreach (var g in groups)
+                {
+                    <option value="@g.Id">@g.Name</option>
+                }
+            </select>
+        </div>
+
+        <div class="col-md-6">
+            <label class="form-label fw-semibold" style="color: #2D3A47; font-size: 0.88rem;">Фильтр по курсу</label>
+            <select class="form-select border-0 shadow-sm rounded-3 py-2" style="background-color: #ffffff; color: #2D3A47; font-weight: 500;" @bind="selectedCourseId">
+                @foreach (var c in courses)
+                {
+                    <option value="@c.Id">@c.Title</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    <div class="table-responsive rounded-4 mb-4" style="border: 1px solid #dfe6ed;">
+        <table class="table align-middle mb-0" style="color: #2D3A47;">
+            <thead>
+                <tr style="background-color: #2D3A47; color: #FFF7E6;">
+                    <th class="py-3 ps-3">Студент</th>
+                    <th class="py-3">Группа</th>
+                    <th class="py-3">@(courses.FirstOrDefault(c => c.Id == selectedCourseId)?.Title ?? "Баллы за курс")</th>
+                    <th class="text-center py-3" style="width: 100px;">Действие</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var student in CurrentGroupStudents)
+                {
+                    int sum = GetStudentCourseSum(student.Id, selectedCourseId);
+                    <tr style="border-bottom: 1px solid #f0ece1;">
+                        <td class="ps-3 fw-semibold">@student.FullName</td>
+                        <td>
+                            <span class="badge rounded-pill px-3 py-1 fw-semibold" style="background-color: #A9B7C6; color: #2D3A47;">
+                                @student.Group?.Name
+                            </span>
+                        </td>
+                        <td><strong>@sum</strong></td>
+                        <td class="text-center">
+                            <button class="btn btn-sm rounded-3" style="background-color: #F7C8D3; color: #5e2129;" title="Удалить студента" @onclick="() => DeleteStudent(student.Id)">🗑️</button>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Карточки добавления и управления -->
+    <div class="row g-3">
+        <div class="col-12">
+            <div class="p-3 rounded-4" style="background-color: #FFF7E6; border: 1px solid #f0e2c8;">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-5">
+                        <label class="form-label fw-semibold" style="color: #2D3A47; font-size: 0.88rem;">Добавить студента</label>
+                        <input class="form-control border-0 shadow-sm rounded-3"
+                               style="background-color: #ffffff; color: #2D3A47;"
+                               placeholder="ФИО студента"
+                               value="@newStudentName"
+                               @oninput="OnStudentNameInput" />
+                        @if (!string.IsNullOrEmpty(nameError))
+                        {
+                            <small class="d-block mt-1 fw-medium" style="color: #B46A72;">@nameError</small>
+                        }
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label fw-semibold" style="color: #2D3A47; font-size: 0.88rem;">Группа</label>
+                        <select class="form-select border-0 shadow-sm rounded-3" style="background-color: #ffffff; color: #2D3A47;" @bind="newStudentGroupId">
+                            <option value="0">Выберите группу</option>
+                            @foreach (var g in groups)
+                            {
+                                <option value="@g.Id">@g.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <button class="btn rounded-pill w-100 fw-semibold shadow-sm py-2"
+                                style="background-color: #B46A72; color: #ffffff; border: none;"
+                                @onclick="CreateStudent">
+                            + Добавить студента
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="p-3 rounded-4 h-100" style="background-color: #FFF7E6; border: 1px solid #f0e2c8;">
+                <label class="form-label fw-semibold" style="color: #2D3A47; font-size: 0.88rem;">Новый курс</label>
+                <div class="d-flex gap-2 mb-3">
+                    <input class="form-control border-0 shadow-sm rounded-3" style="background-color: #ffffff; color: #2D3A47;" placeholder="Название курса" @bind="newCourseTitle" />
+                    <button class="btn rounded-pill px-4 fw-semibold shadow-sm" style="background-color: #A8B58A; color: #ffffff; border: none;" @onclick="CreateCourse">
+                        Добавить
+                    </button>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (var c in courses)
+                    {
+                        <span class="badge rounded-pill d-inline-flex align-items-center gap-2 py-2 px-3 shadow-sm" style="background-color: #ffffff; color: #2D3A47; border: 1px solid #dfe6ed;">
+                            @c.Title
+                            <button type="button" class="btn-close" style="font-size: 0.6rem;" title="Удалить курс" @onclick="() => DeleteCourse(c.Id)"></button>
+                        </span>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="col-md-6">
+            <div class="p-3 rounded-4 h-100" style="background-color: #FFF7E6; border: 1px solid #f0e2c8;">
+                <label class="form-label fw-semibold" style="color: #2D3A47; font-size: 0.88rem;">Новая группа</label>
+                <div class="d-flex gap-2 mb-3">
+                    <input class="form-control border-0 shadow-sm rounded-3" style="background-color: #ffffff; color: #2D3A47;" placeholder="Например: ИТ-24" @bind="newGroupName" />
+                    <button class="btn rounded-pill px-4 fw-semibold shadow-sm" style="background-color: #A9B7C6; color: #2D3A47; border: none;" @onclick="CreateGroup">
+                        Добавить
+                    </button>
+                </div>
+                <div class="d-flex flex-wrap gap-2">
+                    @foreach (var g in groups)
+                    {
+                        <span class="badge rounded-pill d-inline-flex align-items-center gap-2 py-2 px-3 shadow-sm" style="background-color: #ffffff; color: #2D3A47; border: 1px solid #dfe6ed;">
+                            @g.Name
+                            <button type="button" class="btn-close" style="font-size: 0.6rem;" title="Удалить группу" @onclick="() => DeleteGroup(g.Id)"></button>
+                        </span>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    IEnumerable<Group> groups = new List<Group>();
+    IEnumerable<Student> students = new List<Student>();
+    IEnumerable<Course> courses = new List<Course>();
+    IEnumerable<Grade> allGrades = new List<Grade>();
+
+    int selectedGroupId = 0;
+    int selectedCourseId = 0;
+
+    string newStudentName = "";
+    int newStudentGroupId = 0;
+    string nameError = "";
+    string newGroupName = "";
+    string newCourseTitle = "";
+
+    IEnumerable<Student> CurrentGroupStudents => students
+        .Where(s => selectedGroupId == 0 || s.GroupId == selectedGroupId)
+        .OrderBy(s => s.FullName);
+
+    protected override async Task OnInitializedAsync()
+    {
+        groups = await data.GetGroupsAsync();
+        students = await data.GetStudentsAsync();
+        courses = await data.GetCoursesAsync();
+        allGrades = await data.GetGradesAsync();
+
+        if (groups.Any()) selectedGroupId = groups.First().Id;
+        if (courses.Any()) selectedCourseId = courses.First().Id;
+    }
+
+    int GetStudentCourseSum(int studentId, int courseId)
+    {
+        return allGrades
+.Where(g => g.StudentId == studentId &&
+(courseId == 0 || g.CourseId == courseId) &&
+!string.IsNullOrWhiteSpace(g.Comment))
+.Sum(g => g.Score);
+    }
+    void OnStudentNameInput(ChangeEventArgs e)
+    {
+        string input = e.Value?.ToString() ?? "";
+        if (input.Any(char.IsDigit))
+        {
+            nameError = "Цифры в ФИО запрещены";
+            newStudentName = new string(input.Where(c => !char.IsDigit(c)).ToArray());
+        }
+        else
+        {
+            nameError = "";
+            newStudentName = input;
+        }
+    }
+    async Task CreateStudent()
+    {
+        if (!string.IsNullOrWhiteSpace(newStudentName) && newStudentGroupId > 0)
+        {
+            await data.SaveStudentAsync(new Student { FullName = newStudentName.Trim(), GroupId = newStudentGroupId });
+            newStudentName = "";
+            nameError = "";
+            students = await data.GetStudentsAsync();
+        }
+    }
+    async Task DeleteStudent(int id)
+    {
+        await data.DeleteStudentAsync(id);
+        students = await data.GetStudentsAsync();
+        allGrades = await data.GetGradesAsync();
+    }
+    async Task CreateGroup()
+    {
+        if (!string.IsNullOrWhiteSpace(newGroupName))
+        {
+            await data.SaveGroupAsync(new Group { Name = newGroupName.Trim() });
+            newGroupName = "";
+            groups = await data.GetGroupsAsync();
+        }
+    }
+    async Task DeleteGroup(int id)
+    {
+        await data.DeleteGroupAsync(id);
+        groups = await data.GetGroupsAsync();
+        students = await data.GetStudentsAsync();
+        if (!groups.Any(g => g.Id == selectedGroupId) && groups.Any())
+            selectedGroupId = groups.First().Id;
+    }
+    async Task CreateCourse()
+    {
+        if (!string.IsNullOrWhiteSpace(newCourseTitle))
+        {
+            await data.SaveCourseAsync(new Course { Title = newCourseTitle.Trim() });
+            newCourseTitle = "";
+            courses = await data.GetCoursesAsync();
+        }
+    }
+    async Task DeleteCourse(int id)
+    {
+        await data.DeleteCourseAsync(id);
+        courses = await data.GetCoursesAsync();
+        allGrades = await data.GetGradesAsync();
+        if (!courses.Any(c => c.Id == selectedCourseId) && courses.Any())
+            selectedCourseId = courses.First().Id;
+    }
+}
+

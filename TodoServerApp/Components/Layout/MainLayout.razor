@@ -1,0 +1,19 @@
+﻿@inherits LayoutComponentBase
+
+<div class="page">
+    <div class="sidebar" style="background: linear-gradient(180deg, #232d38 0%, #3b4454 55%, #5b546b 100%);">
+        <NavMenu />
+    </div>
+
+    <main style="background-color: #FFF7E6; min-height: 100vh;">
+        <article class="content px-4 py-4">
+            @Body
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui">
+    An unhandled error has occurred.
+    <a href="" class="reload">Reload</a>
+    <a class="dismiss">🗙</a>
+</div>

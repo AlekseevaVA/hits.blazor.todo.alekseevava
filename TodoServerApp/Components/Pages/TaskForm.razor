@@ -1,0 +1,82 @@
+﻿@page "/grades/add"
+@rendermode InteractiveServer
+@inject IDataService data
+@inject NavigationManager navigate
+@attribute [Authorize]
+
+<h2>Выставить баллы</h2>
+
+<EditForm Model="NewGrade" FormName="GradeForm" OnValidSubmit="SaveAsync">
+    <DataAnnotationsValidator />
+    <ValidationSummary />
+
+    <div class="form-group d-flex justify-content-between m-2">
+        <label class="col-form-label col-3">Курс</label>
+        <InputSelect @bind-Value="NewGrade.CourseId" class="form-select">
+            <option value="0">-- Выберите курс --</option>
+            @foreach (var c in courses)
+            {
+                <option value="@c.Id">@c.Title</option>
+            }
+        </InputSelect>
+    </div>
+
+    <div class="form-group d-flex justify-content-between m-2">
+        <label class="col-form-label col-3">Группа (фильтр)</label>
+        <select class="form-select" @bind="selectedGroupId">
+            <option value="0">-- Все группы --</option>
+            @foreach (var g in groups)
+            {
+                <option value="@g.Id">@g.Name</option>
+            }
+        </select>
+    </div>
+
+    <div class="form-group d-flex justify-content-between m-2">
+        <label class="col-form-label col-3">Студент</label>
+        <InputSelect @bind-Value="NewGrade.StudentId" class="form-select">
+            <option value="0">-- Выберите студента --</option>
+            @foreach (var s in students.Where(st => selectedGroupId == 0 || st.GroupId == selectedGroupId))
+            {
+                <option value="@s.Id">@s.FullName (@s.Group?.Name)</option>
+            }
+        </InputSelect>
+    </div>
+
+    <div class="form-group d-flex justify-content-between m-2">
+        <label class="col-form-label col-3">Баллы (0-100)</label>
+        <InputNumber @bind-Value="NewGrade.Score" class="form-control" />
+    </div>
+
+    <div class="form-group d-flex justify-content-between m-2">
+        <label class="col-form-label col-3">Комментарий</label>
+        <InputTextArea @bind-Value="NewGrade.Comment" class="form-control" />
+    </div>
+
+    <div class="btn-group">
+        <button class="btn btn-primary m-2" type="submit">Сохранить</button>
+        <a class="btn btn-primary m-2" href="/">Отмена</a>
+    </div>
+</EditForm>
+
+@code {
+    Grade NewGrade { get; set; } = new();
+
+    IEnumerable<Group> groups = new List<Group>();
+    IEnumerable<Student> students = new List<Student>();
+    IEnumerable<Course> courses = new List<Course>();
+    int selectedGroupId = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        groups = await data.GetGroupsAsync();
+        students = await data.GetStudentsAsync();
+        courses = await data.GetCoursesAsync();
+    }
+
+    async Task SaveAsync()
+    {
+        await data.SaveGradeAsync(NewGrade);
+        navigate.NavigateTo("/");
+    }
+}
